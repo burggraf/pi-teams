@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -12,6 +12,7 @@ import {
   getAgentDefinition,
   getPredefinedTeam,
   saveTeamTemplate,
+  listRuntimeTeams,
 } from "./predefined-teams";
 
 describe("parseAgentFrontmatter", () => {
@@ -507,5 +508,45 @@ describe("saveTeamTemplate", () => {
     expect(fs.existsSync(globalTeamsPath)).toBe(true);
     expect(fs.readFileSync(globalTeamsPath, "utf-8")).toContain("audit-team:");
     expect(fs.existsSync(path.join(globalAgentsDir, "security-worker.md"))).toBe(true);
+  });
+});
+
+describe("listRuntimeTeams", () => {
+  let homeDir: string;
+
+  beforeEach(() => {
+    homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-teams-test-runtime-"));
+    vi.spyOn(os, "homedir").mockReturnValue(homeDir);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  });
+
+  it("returns an empty list when no team has been created", () => {
+    expect(listRuntimeTeams()).toEqual([]);
+  });
+
+  it("lists existing teams and skips directories without a config", () => {
+    const teamsDir = path.join(homeDir, ".pi", "teams");
+    fs.mkdirSync(path.join(teamsDir, "my-team"), { recursive: true });
+    fs.mkdirSync(path.join(teamsDir, "no-config"));
+    fs.writeFileSync(
+      path.join(teamsDir, "my-team", "config.json"),
+      JSON.stringify({
+        name: "my-team",
+        description: "Test team",
+        createdAt: 1700000000000,
+        members: [
+          { name: "team-lead", agentType: "lead" },
+          { name: "worker", agentType: "teammate" },
+        ],
+      })
+    );
+
+    expect(listRuntimeTeams()).toEqual([
+      { name: "my-team", description: "Test team", memberCount: 1, createdAt: 1700000000000 },
+    ]);
   });
 });
